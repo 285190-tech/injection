@@ -195,7 +195,7 @@ Source layout:
 | `src/boot.js` | **Runnable entry**: mounts on load, publishes `window.injection`. |
 | `build.js` | Bundles + bookmarklet encoding + userscript generation. |
 | `test/bookmarklet.test.js` | Clicks the actual encoded artifact in jsdom. |
-| `scripts/serve.mjs` | Zero-dependency static server for the demo. |
+| `scripts/serve.mjs` | Zero-dependency static server for the demo; serves only `/demo/` and `/dist/` assets. |
 | `scripts/smoke.mjs` | Loads the real bundles and the bookmarklet end to end. |
 | `scripts/verify-dist.mjs` | Byte-compares committed `dist/` against a fresh build. |
 

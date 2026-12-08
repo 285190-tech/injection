@@ -163,9 +163,13 @@ rather than adding a second one, and never starts a second scan timer.
   are not diffed.
 - **Depth.** Scans 4 levels by default (adjustable 2–7). Paths are dotted only.
 - **Budget.** At most 20,000 values per scan; when capped, the status chip says
-  `capped` so you know the list is partial.
-- **Aliasing.** An object reachable from two paths yields one row; other paths are
-  listed as `aliases` in the detail pane.
+  `capped` so you know the list is partial. Unvisited paths are retained until a
+  complete scan can confirm a deletion.
+- **Path syntax.** Paths use dotted identifiers. Own keys containing dots,
+  brackets, or empty strings are skipped because they cannot be safely resolved
+  by the editor.
+- **Aliasing.** An object reachable from two paths yields one row; aliases are
+  recalculated from the current tree and listed in the detail pane.
 - **CSP.** Some sites (GitHub itself, for example) forbid inline script via
   Content-Security-Policy, which blocks `javascript:` bookmarklets. That is a site
   policy, not a bug here.
@@ -176,7 +180,7 @@ rather than adding a second one, and never starts a second scan timer.
 npm run build        # all artifacts into dist/
 npm run verify:dist  # fail if the committed dist/ is stale or malformed
 npm run demo         # playground at http://localhost:4173/demo/
-npm test             # 62 tests: scanner logic, panel DOM, bookmarklet artifact
+npm test             # scanner logic, panel DOM, and bookmarklet artifact tests
 npm run check        # lint + format + tests + verify:dist
 node scripts/smoke.mjs   # drives the real built artifacts
 ```

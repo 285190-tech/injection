@@ -350,27 +350,38 @@ export class StateWatcher {
   scan(root) {
     if (!root || typeof root !== 'object') return [];
     this._root = root;
+    const previous = this.snapshot;
     const fresh = new Map();
     const seenObjects = new Map(); // object -> first path that reached it
     const changes = [];
+    this.aliases.clear();
     this.stats = { scanned: 0, truncated: false, filtered: 0 };
 
     this._walk(root, '', 0, fresh, seenObjects, changes);
 
-    // Deletions: paths in the old snapshot that are gone from the tree.
-    for (const [path, prev] of this.snapshot) {
-      if (fresh.has(path)) continue;
-      // Only report once the path has been reported before; a freshly observed
-      // path that disappears was never user-visible state.
-      if (!this.history.has(path)) continue;
-      const lastKind = this.history.get(path).kind;
-      if (lastKind === 'deleted') continue; // already reported; don't re-emit
-      this.changeCount++;
-      changes.push(this._record(path, 'deleted', undefined, prev.value));
+    // A capped scan is only a partial view. Treating every unvisited path as
+    // deleted would manufacture changes, so keep the last known values until a
+    // complete scan can confirm which paths are really gone.
+    if (!this.stats.truncated) {
+      // Deletions: paths in the old snapshot that are gone from the tree.
+      for (const [path, prev] of previous) {
+        if (fresh.has(path)) continue;
+        // Only report once the path has been reported before; a freshly observed
+        // path that disappears was never user-visible state.
+        if (!this.history.has(path)) continue;
+        const lastKind = this.history.get(path).kind;
+        if (lastKind === 'deleted') continue; // already reported; don't re-emit
+        this.changeCount++;
+        changes.push(this._record(path, 'deleted', undefined, prev.value));
+      }
+      this.snapshot = fresh;
+      this._baselineDone = true;
+    } else {
+      // Keep values for paths outside this partial scan; fresh observations
+      // replace their prior values so visible changes are still tracked.
+      this.snapshot = new Map([...previous, ...fresh]);
     }
 
-    this.snapshot = fresh;
-    this._baselineDone = true;
     this._evict();
     return changes;
   }
@@ -393,6 +404,10 @@ export class StateWatcher {
       const isTop = depth === 0;
       if (isTop && this.ignoredKeys.has(key)) continue;
       if (isEventHandlerKey(key)) continue;
+      // Paths are represented as dotted identifiers. Skip keys that cannot be
+      // round-tripped by splitPath rather than displaying an uneditable row or
+      // accidentally resolving it to a different property.
+      if (key === '' || key.includes('.') || key.includes('[')) continue;
 
       let value;
       try {
@@ -411,7 +426,8 @@ export class StateWatcher {
         // Skip DOM nodes / windows without relying on `instanceof`, which
         // throws or lies across realms (iframes).
         if (isHostObject(value)) continue;
-        if (Array.isArray(value) && value.length > this.options.maxArrayLength) continue;
+        const isArray = safeIsArray(value);
+        if (isArray && safeArrayLength(value) > this.options.maxArrayLength) continue;
         if (depth < this.options.maxDepth) {
           const firstPath = seenObjects.get(value);
           if (firstPath !== undefined) {
@@ -452,13 +468,15 @@ export class StateWatcher {
     }
 
     // Record array/collection length at this level so `push` is detectable.
-    if (Array.isArray(obj) && path) {
+    if (safeIsArray(obj) && path) {
+      const length = safeArrayLength(obj);
+      if (length === null) return;
       const lenPath = `${path}.length`;
-      fresh.set(lenPath, { value: obj.length, kind: 'number' });
+      fresh.set(lenPath, { value: length, kind: 'number' });
       const prevLen = this.snapshot.get(lenPath);
-      if (prevLen && prevLen.value !== obj.length) {
+      if (prevLen && prevLen.value !== length) {
         this.changeCount++;
-        changes.push(this._record(lenPath, 'number', obj.length, prevLen.value));
+        changes.push(this._record(lenPath, 'number', length, prevLen.value));
       }
     }
   }
@@ -623,15 +641,39 @@ function sameValue(a, kindA, b, kindB) {
   return a === b && kindA === kindB;
 }
 
+/** Safely inspect an array proxy without allowing revoked proxies to abort scans. */
+function safeIsArray(value) {
+  try {
+    return Array.isArray(value);
+  } catch {
+    return false;
+  }
+}
+
+/** @returns {number|null} */
+function safeArrayLength(value) {
+  try {
+    return value.length;
+  } catch {
+    return null;
+  }
+}
+
 /** Detect host objects (windows, documents, elements, nodes) without instanceof. */
 export function isHostObject(value) {
   if (value === null || typeof value !== 'object') return false;
   // Duck-type on cheap, well-known shapes rather than crossing realm boundaries.
-  if (typeof value.getBoundingClientRect === 'function') return true;
-  if (typeof value.querySelectorAll === 'function') return true;
-  if (typeof value.createElement === 'function') return true;
-  if (typeof value.postMessage === 'function' && typeof value.document === 'object') return true;
-  if (typeof value.nodeType === 'number' && typeof value.nodeName === 'string') return true;
+  // Proxies and accessor properties can throw during inspection; callers must
+  // still be able to scan the rest of the page when that happens.
+  try {
+    if (typeof value.getBoundingClientRect === 'function') return true;
+    if (typeof value.querySelectorAll === 'function') return true;
+    if (typeof value.createElement === 'function') return true;
+    if (typeof value.postMessage === 'function' && typeof value.document === 'object') return true;
+    if (typeof value.nodeType === 'number' && typeof value.nodeName === 'string') return true;
+  } catch {
+    return false;
+  }
   return false;
 }
 

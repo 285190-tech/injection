@@ -305,21 +305,27 @@ var StateWatcher = class {
   scan(root) {
     if (!root || typeof root !== "object") return [];
     this._root = root;
+    const previous = this.snapshot;
     const fresh = /* @__PURE__ */ new Map();
     const seenObjects = /* @__PURE__ */ new Map();
     const changes = [];
+    this.aliases.clear();
     this.stats = { scanned: 0, truncated: false, filtered: 0 };
     this._walk(root, "", 0, fresh, seenObjects, changes);
-    for (const [path, prev] of this.snapshot) {
-      if (fresh.has(path)) continue;
-      if (!this.history.has(path)) continue;
-      const lastKind = this.history.get(path).kind;
-      if (lastKind === "deleted") continue;
-      this.changeCount++;
-      changes.push(this._record(path, "deleted", void 0, prev.value));
+    if (!this.stats.truncated) {
+      for (const [path, prev] of previous) {
+        if (fresh.has(path)) continue;
+        if (!this.history.has(path)) continue;
+        const lastKind = this.history.get(path).kind;
+        if (lastKind === "deleted") continue;
+        this.changeCount++;
+        changes.push(this._record(path, "deleted", void 0, prev.value));
+      }
+      this.snapshot = fresh;
+      this._baselineDone = true;
+    } else {
+      this.snapshot = new Map([...previous, ...fresh]);
     }
-    this.snapshot = fresh;
-    this._baselineDone = true;
     this._evict();
     return changes;
   }
@@ -339,6 +345,7 @@ var StateWatcher = class {
       const isTop = depth === 0;
       if (isTop && this.ignoredKeys.has(key)) continue;
       if (isEventHandlerKey(key)) continue;
+      if (key === "" || key.includes(".") || key.includes("[")) continue;
       let value;
       try {
         value = obj[key];
@@ -351,7 +358,8 @@ var StateWatcher = class {
       if (kind === "function") continue;
       if (kind === "object") {
         if (isHostObject(value)) continue;
-        if (Array.isArray(value) && value.length > this.options.maxArrayLength) continue;
+        const isArray = safeIsArray(value);
+        if (isArray && safeArrayLength(value) > this.options.maxArrayLength) continue;
         if (depth < this.options.maxDepth) {
           const firstPath = seenObjects.get(value);
           if (firstPath !== void 0) {
@@ -378,13 +386,15 @@ var StateWatcher = class {
         changes.push(this._record(currentPath, kind, value, void 0));
       }
     }
-    if (Array.isArray(obj) && path) {
+    if (safeIsArray(obj) && path) {
+      const length = safeArrayLength(obj);
+      if (length === null) return;
       const lenPath = `${path}.length`;
-      fresh.set(lenPath, { value: obj.length, kind: "number" });
+      fresh.set(lenPath, { value: length, kind: "number" });
       const prevLen = this.snapshot.get(lenPath);
-      if (prevLen && prevLen.value !== obj.length) {
+      if (prevLen && prevLen.value !== length) {
         this.changeCount++;
-        changes.push(this._record(lenPath, "number", obj.length, prevLen.value));
+        changes.push(this._record(lenPath, "number", length, prevLen.value));
       }
     }
   }
@@ -528,13 +538,31 @@ function splitPath(path) {
 function sameValue(a, kindA, b, kindB) {
   return a === b && kindA === kindB;
 }
+function safeIsArray(value) {
+  try {
+    return Array.isArray(value);
+  } catch {
+    return false;
+  }
+}
+function safeArrayLength(value) {
+  try {
+    return value.length;
+  } catch {
+    return null;
+  }
+}
 function isHostObject(value) {
   if (value === null || typeof value !== "object") return false;
-  if (typeof value.getBoundingClientRect === "function") return true;
-  if (typeof value.querySelectorAll === "function") return true;
-  if (typeof value.createElement === "function") return true;
-  if (typeof value.postMessage === "function" && typeof value.document === "object") return true;
-  if (typeof value.nodeType === "number" && typeof value.nodeName === "string") return true;
+  try {
+    if (typeof value.getBoundingClientRect === "function") return true;
+    if (typeof value.querySelectorAll === "function") return true;
+    if (typeof value.createElement === "function") return true;
+    if (typeof value.postMessage === "function" && typeof value.document === "object") return true;
+    if (typeof value.nodeType === "number" && typeof value.nodeName === "string") return true;
+  } catch {
+    return false;
+  }
   return false;
 }
 function formatValue(value, maxLength = 80) {

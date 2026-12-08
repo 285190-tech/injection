@@ -1,6 +1,8 @@
 node_modules/
-dist/
 coverage/
 *.log
 .DS_Store
 .arena/
+
+# dist/ is committed on purpose: the bookmarklet is the deliverable, so the
+# built artifact has to be in the repo. CI rebuilds and fails if it is stale.

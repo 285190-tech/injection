@@ -204,3 +204,71 @@ test('sizes.json describes the files that are actually committed', { skip }, () 
     assert.equal(actual, value, `${key}: sizes.json says ${value}, file is ${actual}`);
   }
 });
+
+// ------------------------------------------------------------- remote loader
+// The README documents a one-line loader that fetches the committed bookmarklet
+// and runs it. These tests execute that loader for real, with a stubbed fetch,
+// so the documented snippet cannot be wrong.
+
+const README = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+
+/** Pull the fenced javascript: snippet out of the README. */
+function readmeLoader() {
+  const blocks = [...README.matchAll(/```(?:js|javascript)\n([\s\S]*?)```/g)].map((m) => m[1]);
+  return blocks.find((block) => block.trim().startsWith('javascript:'))?.trim() ?? null;
+}
+
+test('the README documents a runnable loader bookmarklet', { skip }, () => {
+  const loader = readmeLoader();
+  assert.ok(loader, 'README has no fenced javascript: snippet');
+  assert.equal(/[\r\n]/.test(loader), false, 'the snippet must be a single line');
+  assert.ok(loader.length < 1000, `the loader should be tiny, got ${loader.length} bytes`);
+  assert.doesNotThrow(() => new Function(loader.slice('javascript:'.length)));
+});
+
+test('the README loader matches the generated artifact', { skip }, () => {
+  const loader = readmeLoader();
+  const artifact = readFileSync(
+    new URL('../dist/loader-remote.txt', import.meta.url),
+    'utf8',
+  ).trim();
+  assert.equal(loader, artifact);
+});
+
+test('the README loader fetches the committed bookmarklet and mounts it', { skip }, async () => {
+  const loader = readmeLoader();
+  const rawBookmarklet = readFileSync(new URL('../dist/bookmarklet.txt', import.meta.url), 'utf8');
+
+  const dom = new JSDOM('<!doctype html><html><body></body></html>', {
+    url: 'https://third-party.example/',
+    runScripts: 'outside-only',
+    pretendToBeVisual: true,
+  });
+  const { window } = dom;
+
+  // Stand in for the network: serve the committed file.
+  let requested = null;
+  window.fetch = async (url) => {
+    requested = url;
+    return { ok: true, text: async () => rawBookmarklet };
+  };
+
+  await window.eval(loader.slice('javascript:'.length));
+  await new Promise((resolve) => setTimeout(resolve, 100));
+
+  assert.match(requested, /285190-tech\/injection\/main\/dist\/bookmarklet\.txt$/);
+
+  const host = window.document.getElementById('injection-watcher-host');
+  assert.ok(host?.shadowRoot?.querySelector('.panel'), 'the loader did not mount the panel');
+  assert.equal(typeof window.injection?.inject, 'function');
+
+  window.injection.destroy();
+  window.close();
+});
+
+test('the loader survives a trailing newline and stray whitespace', { skip }, () => {
+  const raw = readFileSync(new URL('../dist/bookmarklet.txt', import.meta.url), 'utf8');
+  const decode = (t) => decodeURIComponent(t.trim().replace(/^javascript:/, ''));
+  assert.equal(decode(raw), decode(`${raw}\n\n  `));
+  assert.equal(decode(raw).startsWith('javascript:'), false);
+});

@@ -29,5 +29,7 @@ jobs:
         run: npm run build
       - name: Verify committed dist/ is not stale
         run: npm run verify:dist
+      - name: Verify README loader snippet
+        run: npm run verify:readme
       - name: Smoke-test shipped bundles
         run: node scripts/smoke.mjs

@@ -82,7 +82,21 @@ if (existsSync(bookmarkletPath)) {
   }
 }
 
-// 4. sizes.json must describe the files that are present.
+// 4. The loader scripts must be well-formed one-liners too.
+for (const name of ['loader-remote.txt', 'loader-bookmarklet.txt']) {
+  const file = join(DIST, name);
+  if (!existsSync(file)) continue;
+  const raw = readFileSync(file, 'utf8').trim();
+  if (!raw.startsWith('javascript:')) fail(`${name} does not start with javascript:`);
+  if (/[\r\n]/.test(raw)) fail(`${name} is not a single line`);
+  try {
+    new Function(raw.slice('javascript:'.length));
+  } catch (error) {
+    fail(`${name} does not parse: ${error.message}`);
+  }
+}
+
+// 5. sizes.json must describe the files that are present.
 const sizesPath = join(DIST, 'sizes.json');
 if (existsSync(sizesPath)) {
   const sizes = JSON.parse(readFileSync(sizesPath, 'utf8'));

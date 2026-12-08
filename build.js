@@ -88,6 +88,26 @@ export function toBookmarklet(source) {
 }
 
 /**
+ * The smallest possible loader: fetch the committed bookmarklet file and run it.
+ *
+ * `dist/bookmarklet.txt` is literally `javascript:` + percent-encoded JS, served
+ * as text/plain with permissive CORS, so the loader only has to fetch it, drop
+ * the scheme, decode, and evaluate. No build, no bundle, no version pinning.
+ *
+ * Kept in sync with the snippet in README.md by scripts/verify-readme.mjs.
+ */
+export function remoteLoader(
+  url = 'https://raw.githubusercontent.com/285190-tech/injection/main/dist/bookmarklet.txt',
+) {
+  return (
+    'javascript:(async()=>{try{' +
+    `const t=await(await fetch(${JSON.stringify(url)})).text();` +
+    'new Function(decodeURIComponent(t.trim().replace(/^javascript:/,"")))()' +
+    '}catch(e){console.error("[injection] loader failed:",e)}})()'
+  );
+}
+
+/**
  * A one-line bookmarklet that pulls the latest published build from a CDN
  * instead of carrying ~45 kB in the bookmark itself.
  *
@@ -139,6 +159,8 @@ ${runnable}`;
   const loader = loaderBookmarklet({ owner: '285190-tech', repo: 'injection' });
   await writeFile(`${OUT}/loader-bookmarklet.txt`, `${loader}\n`);
 
+  await writeFile(`${OUT}/loader-remote.txt`, `${remoteLoader()}\n`);
+
   // Metadata so tooling (and the README) can quote real sizes.
   //
   // Deliberately no timestamp: dist/ is committed to the repository, and a
@@ -163,7 +185,8 @@ ${runnable}`;
   ${p('injection.mjs')}         ${kb((await readFile(`${OUT}/injection.mjs`, 'utf8')).length)}   (library ESM)
   ${p('bookmarklet.txt')}       ${kb(sizes['bookmarklet.txt'])}   (single-line javascript:, self-contained)
   ${p('injection.user.js')}     ${kb(sizes['injection.user.js'])}   (userscript)
-  ${p('loader-bookmarklet.txt')}              (tiny loader, needs a published release)
+  ${p('loader-bookmarklet.txt')}              (loader for the latest release)
+  ${p('loader-remote.txt')}                 (loader for the committed bookmarklet)
 
   Paste dist/bookmarklet.txt into a bookmark URL. That is the whole install.
 `);

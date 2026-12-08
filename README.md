@@ -56,6 +56,34 @@ npm run build
 npm run verify:dist   # confirms the committed artifact matches a fresh build
 ```
 
+### One-line loader bookmarklet
+
+If you would rather not paste 45 kB, use this instead. It is the whole thing —
+create a bookmark named `Injection` and set its URL to exactly this line:
+
+```js
+javascript:(async()=>{try{const t=await(await fetch("https://raw.githubusercontent.com/285190-tech/injection/main/dist/bookmarklet.txt")).text();new Function(decodeURIComponent(t.trim().replace(/^javascript:/,"")))()}catch(e){console.error("[injection] loader failed:",e)}})()
+```
+
+That is ~280 bytes. Clicking it fetches
+[`dist/bookmarklet.txt`](dist/bookmarklet.txt), drops the `javascript:` scheme,
+decodes it, and runs it — so you always get whatever is currently on `main`, with
+no build step and no version to maintain. The same string is committed as
+[`dist/loader-remote.txt`](dist/loader-remote.txt).
+
+Trade-offs versus the inline bookmarklet:
+
+| | Inline (`dist/bookmarklet.txt`) | Loader (above) |
+| --- | --- | --- |
+| Works offline | ✅ | ❌ needs GitHub |
+| Trusts remote code | ❌ fixed snapshot | ⚠️ runs `main` on every click |
+| Size to paste | ~45 kB | ~280 bytes |
+| Stays current | only when you re-paste | ✅ |
+
+**Security note:** the loader executes whatever is at that URL, so it inherits the
+repository's trust. Pin it to a tag (`.../v2.0.0/dist/bookmarklet.txt`) if you want a
+fixed version instead of `main`.
+
 ### Loader bookmarklet (optional)
 
 `dist/loader-bookmarklet.txt` is a ~340-byte bookmarklet that fetches the latest

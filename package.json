@@ -2,7 +2,7 @@
   "name": "injection",
   "version": "2.0.0",
   "private": true,
-  "description": "A live window-variable watcher overlay for the browser: detects changes to page state, diffs them, and lets you edit values back.",
+  "description": "A bookmarklet that opens a live variable watcher on any page: detects changes to window state, diffs them, and lets you edit values back.",
   "type": "module",
   "license": "GPL-3.0-or-later",
   "engines": {

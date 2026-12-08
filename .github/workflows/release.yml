@@ -1,0 +1,72 @@
+name: Release
+
+# dist/ is gitignored, so the built bookmarklet and bundles are published as
+# release assets. That is what dist/loader-bookmarklet.txt points at, and it
+# gives users a stable URL instead of a 45 kB blob to keep in sync.
+#
+# Trigger: push a tag like v2.0.0, or run the workflow manually.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Verify before publishing
+        run: |
+          npm run lint
+          npm run format:check
+          npm test
+
+      - name: Build artifacts
+        run: npm run build
+
+      - name: Verify the bookmarklet actually mounts
+        run: node scripts/smoke.mjs
+
+      - name: Summarise sizes
+        run: |
+          cat dist/sizes.json
+          {
+            echo '### Build artifacts'
+            echo
+            echo '| File | Bytes |'
+            echo '| --- | --- |'
+            node -e "
+              const s = require('./dist/sizes.json');
+              for (const [k, v] of Object.entries(s)) {
+                if (typeof v === 'number') console.log('| \`' + k + '\` | ' + v + ' |');
+              }
+            "
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          # The stable URL used by dist/loader-bookmarklet.txt is
+          # /releases/latest/download/<name>, so these names must not change.
+          files: |
+            dist/injection.min.js
+            dist/injection.js
+            dist/injection.mjs
+            dist/bookmarklet.txt
+            dist/injection.user.js
+            dist/loader-bookmarklet.txt
+            dist/sizes.json
+          generate_release_notes: true
+          fail_on_unmatched_files: true

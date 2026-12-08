@@ -208,7 +208,7 @@
         <div class="row">
           <button class="primary" id="btn-inject">Run inject() again</button>
           <button id="btn-destroy">Destroy</button>
-          <button id="btn-demo-load">Load from dist/ bundle</button>
+          <button id="btn-run-bookmarklet">Run the built bookmarklet</button>
         </div>
       </div>
     </main>
@@ -322,7 +322,25 @@
 
       $('btn-inject').addEventListener('click', () => window.inject());
       $('btn-destroy').addEventListener('click', () => window.destroyWatcher());
-      $('btn-demo-load').addEventListener('click', () => window.inject());
+
+      // Exercise the exact artifact a bookmark holds: fetch dist/bookmarklet.txt,
+      // decode it, and run it the way the browser would on a bookmark click.
+      $('btn-run-bookmarklet').addEventListener('click', async () => {
+        try {
+          const raw = (await (await fetch('../dist/bookmarklet.txt')).text()).trim();
+          if (!raw.startsWith('javascript:')) throw new Error('not a javascript: URL');
+          const code = decodeURIComponent(raw.slice('javascript:'.length));
+          (await loadBundle()).destroy(); // drop the module-mounted panel first
+          // A bookmarklet runs as a classic script in page scope; injecting a
+          // <script> element reproduces that faithfully (and avoids eval).
+          const tag = document.createElement('script');
+          tag.textContent = code;
+          document.body.appendChild(tag);
+          tag.remove();
+        } catch (error) {
+          alert('Bookmarklet demo failed: ' + error.message + '\n\nRun `npm run build` first.');
+        }
+      });
 
       await loadBundle();
       window.inject();

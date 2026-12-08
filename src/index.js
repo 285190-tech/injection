@@ -11,6 +11,9 @@ import { StateWatcher } from './scanner.js';
 
 const GLOBAL_KEY = '__injection__';
 
+/** Kept in sync with package.json by build.js; used by the global API. */
+export const VERSION = '2.0.0';
+
 /**
  * @param {object} [options]
  * @param {object} [options.root]
@@ -47,18 +50,7 @@ export function isMounted(win = globalThis.window || globalThis) {
 
 export { VariableWatcherPanel, StateWatcher };
 
-// Auto-inject only for the bundled bookmarklet/userscript build, or when the
-// script element opts in with data-auto.
-if (
-  typeof document !== 'undefined' &&
-  (globalThis.__INJECTION_AUTO__ || document.currentScript?.dataset?.auto !== undefined)
-) {
-  const start = () => inject();
-  // Only defer when there is genuinely nowhere to mount yet: a <body> that
-  // already exists is enough, even while the document is still "loading".
-  if (!document.body && document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', start, { once: true });
-  } else {
-    start();
-  }
-}
+// This module is a library: importing it must never open a panel. The
+// bookmarklet and userscript builds enter through src/boot.js instead, which is
+// what makes the mounting decision a property of the bundle rather than a global
+// flag that the caller has to remember to set.

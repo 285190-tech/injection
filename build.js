@@ -1,56 +1,122 @@
 /**
- * build.js — bundles src/ into a single self-contained IIFE that can be pasted
- * into DevTools, saved as a bookmarklet, or installed as a userscript.
+ * build.js — produces every distributable artifact from src/.
+ *
+ *   dist/injection.js       IIFE bundle (script tag / DevTools / any loader)
+ *   dist/injection.mjs      ESM bundle (import { inject } from ...)
+ *   dist/injection.min.js   minified IIFE, the smallest script-tag option
+ *   dist/bookmarklet.txt    single-line `javascript:` URL, ready to paste
+ *   dist/injection.user.js  userscript with metadata header
+ *   dist/loader.js          tiny bookmarklet that always loads the latest
+ *
+ * Two entry points on purpose:
+ *   src/index.js  library — importing it never mounts anything
+ *   src/boot.js   runnable — always mounts and publishes window.injection
  *
  * Usage: node build.js [--watch]
  */
 
 import { build, context } from 'esbuild';
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 
+const BANNER = `/*! injection v${pkg.version} | ${pkg.license} | https://github.com/285190-tech/injection
+ * Layout inspired by SimpleSpy (CC BY-NC 4.0) — see NOTICE.md. No SimpleSpy code is included. */
+`;
+
 const shared = {
-  entryPoints: ['src/index.js'],
   bundle: true,
-  format: 'iife',
   target: ['es2020'],
   legalComments: 'none',
   logLevel: 'info',
+  banner: { js: BANNER },
 };
 
-const banner = `/*! injection v${pkg.version} | ${pkg.license} | https://github.com/285190-tech/injection */
-/* Layout inspired by SimpleSpy (CC BY-NC 4.0) — see NOTICE.md. No SimpleSpy code is included. */`;
-
-// 1. IIFE: one self-contained script, for bookmarklets / userscripts / DevTools.
-const iifeOptions = {
-  ...shared,
-  format: 'iife',
-  banner: { js: banner },
-  outfile: 'dist/injection.js',
+const targets = {
+  // Runnable IIFE: mounts on load, exposes window.injection.
+  iife: {
+    ...shared,
+    entryPoints: ['src/boot.js'],
+    format: 'iife',
+    outfile: 'dist/injection.js',
+  },
+  // Minified runnable IIFE for script tags.
+  iifeMin: {
+    ...shared,
+    entryPoints: ['src/boot.js'],
+    format: 'iife',
+    minify: true,
+    outfile: 'dist/injection.min.js',
+  },
+  // Library ESM: no side effects on import.
+  esm: {
+    ...shared,
+    entryPoints: ['src/index.js'],
+    format: 'esm',
+    outfile: 'dist/injection.mjs',
+  },
 };
 
-// 2. ESM: so pages (and the demo) can `import { inject } from ...`.
-const esmOptions = {
-  ...shared,
-  format: 'esm',
-  banner: { js: banner },
-  outfile: 'dist/injection.mjs',
-};
+/**
+ * Turn JS source into a single-line `javascript:` URL.
+ *
+ * Bookmarklets are stored in an href, and browsers normalise whitespace in
+ * URLs. Newlines are stripped, so the payload must be flat: we minify-style
+ * collapse it and percent-encode only the characters that would otherwise
+ * break the URL.
+ */
+export function toBookmarklet(source) {
+  const flat = source
+    .replace(/^\/\*![\s\S]*?\*\//gm, '') // drop the licence banner
+    .replace(/^\s*\/\/.*$/gm, '') // drop whole-line comments
+    .replace(/\s*\n\s*/g, ' ') // collapse newlines
+    .replace(/\s{2,}/g, ' ') // collapse runs of spaces
+    .trim();
+  // encodeURIComponent leaves these alone, but a '#' or '?' would truncate the
+  // URL inside a bookmark, and '%' would need escaping to survive a round trip.
+  const encoded = encodeURIComponent(flat).replace(/'/g, '%27');
+  return `javascript:${encoded}`;
+}
+
+/**
+ * A one-line bookmarklet that pulls the latest published build from a CDN
+ * instead of carrying ~45 kB in the bookmark itself.
+ *
+ * This only works once `dist/` is published. Two supported ways:
+ *   - a GitHub Release (see .github/workflows/release.yml), served as
+ *     https://github.com/<owner>/<repo>/releases/latest/download/injection.min.js
+ *     which GitHub redirects to the release asset;
+ *   - jsDelivr, which serves any committed or tagged file:
+ *     https://cdn.jsdelivr.net/gh/<owner>/<repo>@<tag>/dist/injection.min.js
+ *
+ * It is deliberately not the default: it depends on a network host, and a
+ * self-contained bookmarklet keeps working when that host does not.
+ */
+function loaderBookmarklet({ owner, repo }) {
+  const url = `https://github.com/${owner}/${repo}/releases/latest/download/injection.min.js`;
+  const payload =
+    'javascript:(function(){var s=document.createElement("script");' +
+    `s.src=${JSON.stringify(url)};` +
+    's.onerror=function(){console.error("[injection] could not load "+s.src+". ' +
+    'Use the self-contained bookmarklet (dist/bookmarklet.txt) instead.")};' +
+    'document.documentElement.appendChild(s)})()';
+  return payload;
+}
 
 async function writeExtras() {
-  const bundle = await readFile('dist/injection.js', 'utf8');
-  const esm = await readFile('dist/injection.mjs', 'utf8');
   await mkdir('dist', { recursive: true });
 
-  // Bookmarklet: one line, URI-encoded, safe to paste into a bookmark URL.
-  const bookmarklet = `javascript:${encodeURIComponent(
-    `(()=>{${bundle.replace(/^\/\*![\s\S]*?\*\//, '')}})()`,
-  )}`;
+  const runnable = await readFile('dist/injection.js', 'utf8');
+  const minified = await readFile('dist/injection.min.js', 'utf8');
+
+  // Prefer the minified build: bookmarklets have practical length limits.
+  const bookmarklet = toBookmarklet(minified);
   await writeFile('dist/bookmarklet.txt', `${bookmarklet}\n`);
 
-  // Userscript: auto-mounts once on DOM ready.
+  // Plain-text version with the same payload, for copy/paste into DevTools.
+  await writeFile('dist/injection.snippet.js', runnable);
+
   const userscript = `// ==UserScript==
 // @name         Injection — Live Variable Watcher
 // @namespace    https://github.com/285190-tech/injection
@@ -62,32 +128,50 @@ async function writeExtras() {
 // @license      ${pkg.license}
 // ==/UserScript==
 
-window.__INJECTION_AUTO__ = true;
-${bundle}
-`;
+${runnable}`;
   await writeFile('dist/injection.user.js', userscript);
 
-  const kb = (Buffer.byteLength(bundle) / 1024).toFixed(1);
-  console.log(`\n  dist/injection.js       ${kb} kB`);
-  console.log(`  dist/injection.mjs      ${(Buffer.byteLength(esm) / 1024).toFixed(1)} kB`);
-  console.log(`  dist/bookmarklet.txt    ${(bookmarklet.length / 1024).toFixed(1)} kB`);
-  console.log(
-    `  dist/injection.user.js  ${(Buffer.byteLength(userscript) / 1024).toFixed(1)} kB\n`,
-  );
+  const loader = loaderBookmarklet({ owner: '285190-tech', repo: 'injection' });
+  await writeFile('dist/loader-bookmarklet.txt', `${loader}\n`);
+
+  // Metadata so tooling (and the README) can quote real sizes.
+  const sizes = {
+    version: pkg.version,
+    generatedAt: new Date().toISOString(),
+    'injection.js': runnable.length,
+    'injection.min.js': minified.length,
+    'bookmarklet.txt': bookmarklet.length,
+    'injection.user.js': userscript.length,
+  };
+  await writeFile('dist/sizes.json', `${JSON.stringify(sizes, null, 2)}\n`);
+
+  const kb = (n) => `${(n / 1024).toFixed(1)} kB`;
+  console.log(`
+  dist/injection.js          ${kb(sizes['injection.js'])}   (runnable IIFE)
+  dist/injection.min.js      ${kb(sizes['injection.min.js'])}   (runnable, minified)
+  dist/injection.mjs         ${kb((await readFile('dist/injection.mjs', 'utf8')).length)}   (library ESM)
+  dist/bookmarklet.txt       ${kb(sizes['bookmarklet.txt'])}   (single-line javascript:, self-contained)
+  dist/injection.user.js     ${kb(sizes['injection.user.js'])}   (userscript)
+  dist/loader-bookmarklet.txt              (tiny loader, needs a published release)
+
+  Paste dist/bookmarklet.txt into a bookmark URL. That is the whole install.
+`);
 }
 
 const watch = process.argv.includes('--watch');
 
 if (watch) {
   const ctx = await context({
-    ...iifeOptions,
+    ...targets.iife,
     plugins: [
       {
         name: 'extras',
-        setup(b) {
-          b.onEnd(async (result) => {
+        setup(pluginBuild) {
+          pluginBuild.onEnd(async (result) => {
             if (result.errors.length) return;
-            await writeExtras().catch((err) => console.error(err));
+            await build(targets.iifeMin);
+            await build(targets.esm);
+            await writeExtras().catch((error) => console.error(error));
           });
         },
       },
@@ -96,6 +180,8 @@ if (watch) {
   await ctx.watch();
   console.log('watching src/ for changes…');
 } else {
-  await Promise.all([build(iifeOptions), build(esmOptions)]);
+  await build(targets.iife);
+  await build(targets.iifeMin);
+  await build(targets.esm);
   await writeExtras();
 }

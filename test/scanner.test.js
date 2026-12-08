@@ -281,6 +281,29 @@ test('throwing getters never break a scan', () => {
   );
 });
 
+test('host-object detection tolerates hostile and revoked proxies', () => {
+  const watcher = makeWatcher();
+  const hostile = new Proxy(
+    { value: 1 },
+    {
+      get(target, key, receiver) {
+        if (key === 'getBoundingClientRect') throw new Error('blocked getter');
+        return Reflect.get(target, key, receiver);
+      },
+    },
+  );
+  const revocable = Proxy.revocable({}, {});
+  revocable.revoke();
+  const root = { hostile, revoked: revocable.proxy, ok: 1 };
+
+  assert.doesNotThrow(() => watcher.scan(root));
+  root.ok = 2;
+  assert.deepEqual(
+    watcher.scan(root).map((change) => change.path),
+    ['ok'],
+  );
+});
+
 test('maxNodes caps work and flags truncation', () => {
   const watcher = makeWatcher({ maxNodes: 10 });
   const root = {};
@@ -288,6 +311,55 @@ test('maxNodes caps work and flags truncation', () => {
   watcher.scan(root);
   assert.equal(watcher.stats.truncated, true);
   assert.ok(watcher.stats.scanned <= 10);
+});
+
+test('a capped scan does not mistake unvisited paths for deletions', () => {
+  const watcher = makeWatcher({ maxNodes: 10 });
+  const root = { a: 0, b: 0 };
+  watcher.scan(root);
+  root.b = 1;
+  watcher.scan(root);
+
+  watcher.options.maxNodes = 1;
+  assert.deepEqual(watcher.scan(root), []);
+  assert.equal(watcher.stats.truncated, true);
+  assert.equal(watcher.history.get('b').value, 1);
+
+  watcher.options.maxNodes = 10;
+  assert.deepEqual(watcher.scan(root), []);
+  delete root.b;
+  assert.equal(watcher.scan(root)[0]?.kind, 'deleted');
+});
+
+test('aliases describe only the current tree', () => {
+  const watcher = makeWatcher();
+  const shared = { value: 1 };
+  const root = { first: shared, second: shared };
+  watcher.scan(root);
+  assert.deepEqual(watcher.aliasesFor('first.value'), ['second.value']);
+
+  root.second = {};
+  watcher.scan(root);
+  assert.deepEqual(watcher.aliasesFor('first.value'), []);
+});
+
+test('keys that cannot round-trip through dotted paths are not tracked', () => {
+  const watcher = makeWatcher();
+  const root = { 'a.b': 1, 'bad[0]': 2, a: { b: 3 } };
+  watcher.scan(root);
+  root['a.b'] = 4;
+  root['bad[0]'] = 5;
+  root.a.b = 6;
+  const changes = watcher.scan(root);
+
+  assert.deepEqual(
+    changes.map((change) => change.path),
+    ['a.b'],
+  );
+  assert.equal(changes[0].value, 6);
+  assert.equal(watcher.write('a.b', 7).ok, true);
+  assert.equal(root.a.b, 7);
+  assert.equal(root['a.b'], 4);
 });
 
 test('rows() filters by text across path and values, and by kind', () => {

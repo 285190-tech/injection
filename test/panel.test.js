@@ -78,6 +78,35 @@ test('mount renders a panel with the expected controls', () => {
   panel.destroy();
 });
 
+test('mount restores saved preferences, including the deepest supported scan depth', () => {
+  const { window } = bootPage();
+  window.localStorage.setItem(
+    'injection-watcher:v2',
+    JSON.stringify({ depth: 6, filter: 'coins', width: 640, height: 420, left: 120, top: 90 }),
+  );
+  const { panel, shadow } = mount(window);
+
+  assert.equal(panel.watcher.options.maxDepth, 6);
+  assert.equal(shadow.querySelector('.foot select').value, '6');
+  assert.equal(shadow.querySelector('.foot input.search').value, 'coins');
+  assert.equal(panel.panel.style.width, '640px');
+  assert.equal(panel.panel.style.height, '420px');
+  assert.equal(panel.panel.style.left, '120px');
+  assert.equal(panel.panel.style.top, '90px');
+
+  const search = shadow.querySelector('.foot input.search');
+  search.value = 'updated filter';
+  search.dispatchEvent(new window.Event('input', { bubbles: true }));
+  assert.equal(
+    JSON.parse(window.localStorage.getItem('injection-watcher:v2')).filter,
+    'updated filter',
+  );
+
+  panel.setDepth(4);
+  assert.equal(JSON.parse(window.localStorage.getItem('injection-watcher:v2')).depth, 4);
+  panel.destroy();
+});
+
 test('inject() is idempotent: no duplicate panel and no duplicate timer', () => {
   const { window } = bootPage();
   const { panel } = mount(window);
@@ -364,6 +393,31 @@ test('the panel is isolated in a shadow root', () => {
   assert.equal(window.document.querySelectorAll('style').length, 0, 'styles do not leak');
   assert.equal(window.app === undefined, false, 'page state untouched');
 
+  panel.destroy();
+});
+
+test('copy falls back to execCommand when Clipboard API is unavailable', async () => {
+  const { window, app } = bootPage({ count: 0 });
+  const { panel, shadow } = mount(window);
+  app.count = 1;
+  refresh(panel);
+  click(window, entryFor(shadow, 'count'));
+  let copiedText = '';
+  window.document.execCommand = (command) => {
+    assert.equal(command, 'copy');
+    copiedText = window.document.querySelector('textarea[readonly]').value;
+    return true;
+  };
+
+  await panel.copy('fallback payload', 'copied');
+
+  assert.equal(copiedText, 'fallback payload');
+  assert.match(shadow.querySelector('.msg').textContent, /copied/);
+  assert.equal(
+    window.document.querySelectorAll('textarea').length,
+    0,
+    'temporary textarea removed',
+  );
   panel.destroy();
 });
 

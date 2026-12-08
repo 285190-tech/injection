@@ -1,8 +1,8 @@
 name: Release
 
-# dist/ is gitignored, so the built bookmarklet and bundles are published as
-# release assets. That is what dist/loader-bookmarklet.txt points at, and it
-# gives users a stable URL instead of a 45 kB blob to keep in sync.
+# dist/ is committed and also published as release assets. The release URL is
+# what dist/loader-bookmarklet.txt points at, giving users a stable download
+# instead of a 45 kB blob to keep in sync.
 #
 # Trigger: push a tag like v2.0.0, or run the workflow manually.
 

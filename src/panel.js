@@ -370,7 +370,7 @@ export class VariableWatcherPanel {
     this.lastRenderSignature = '';
     this.message = null;
     this.now = Date.now();
-    this.prefs = readStored();
+    this.prefs = readStored(this.window);
     this._onVisibility = this._onVisibility.bind(this);
     this._tick = this._tick.bind(this);
   }
@@ -545,6 +545,7 @@ export class VariableWatcherPanel {
       'aria-label': 'Filter changes',
       onInput: (event) => {
         this.filter = event.target.value;
+        this.savePrefs();
         this.render(true);
       },
     });
@@ -557,7 +558,7 @@ export class VariableWatcherPanel {
         'aria-label': 'Scan depth',
         onChange: (event) => this.setDepth(Number(event.target.value)),
       },
-      [1, 2, 3, 4, 5].map((depth) =>
+      [1, 2, 3, 4, 5, 6].map((depth) =>
         el(this.document, 'option', { value: depth, text: `depth ${depth}` }),
       ),
     );
@@ -825,19 +826,44 @@ export class VariableWatcherPanel {
     this.msgEl.className = `msg ${this.message ? this.message.tone : ''}`;
   }
 
+  copyWithExecCommand(text) {
+    if (typeof this.document.execCommand !== 'function') return false;
+    const activeElement = this.document.activeElement;
+    const textarea = this.document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    textarea.style.left = '-9999px';
+    this.document.body.appendChild(textarea);
+    textarea.select();
+    let copied;
+    try {
+      copied = this.document.execCommand('copy');
+    } catch {
+      // Unsupported or denied by the browser.
+    } finally {
+      textarea.remove();
+      if (activeElement?.isConnected) activeElement.focus();
+    }
+    return copied === true;
+  }
+
   async copy(text, okMessage) {
     if (!text) return this.setMessage('nothing to copy', 'err');
     try {
-      // this.window.navigator?.clipboard needs a secure context and a user gesture; fall back
-      // to a hidden textarea so this works from a DevTools snippet on http pages.
+      // Clipboard.writeText requires a secure context and may be denied. Keep a
+      // legacy selection-based fallback for bookmarklets on older/insecure pages.
       if (this.window.navigator?.clipboard?.writeText) {
-        await this.window.navigator?.clipboard.writeText(text);
-      } else {
-        throw new Error('clipboard unavailable');
+        await this.window.navigator.clipboard.writeText(text);
+      } else if (!this.copyWithExecCommand(text)) {
+        this.setMessage('clipboard unavailable — browser blocked copying', 'err');
+        return;
       }
       this.setMessage(okMessage, 'ok');
     } catch {
-      this.setMessage('clipboard blocked — select the text manually', 'err');
+      if (this.copyWithExecCommand(text)) this.setMessage(okMessage, 'ok');
+      else this.setMessage('clipboard unavailable — browser blocked copying', 'err');
     }
   }
 

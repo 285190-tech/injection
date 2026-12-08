@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Injection — demo playground</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font:
+          15px/1.6 ui-sans-serif,
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          sans-serif;
+        background: #14131a;
+        color: #e8e6ef;
+        min-height: 100vh;
+      }
+      header {
+        padding: 22px 28px;
+        border-bottom: 1px solid #26242e;
+        display: flex;
+        gap: 16px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      h1 {
+        font-size: 17px;
+        margin: 0;
+        font-weight: 650;
+      }
+      h1 span {
+        color: #5c7ee5;
+      }
+      header p {
+        margin: 0;
+        color: #8f8c9b;
+        font-size: 13px;
+      }
+      main {
+        padding: 24px 28px;
+        display: grid;
+        gap: 18px;
+        max-width: 1080px;
+      }
+      .cards {
+        display: grid;
+        gap: 14px;
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      }
+      .card {
+        background: #1c1a23;
+        border: 1px solid #2a2833;
+        border-radius: 10px;
+        padding: 16px;
+      }
+      .card h2 {
+        font-size: 13px;
+        margin: 0 0 4px;
+        color: #b9b5c6;
+        font-weight: 600;
+      }
+      .card p {
+        margin: 0 0 14px;
+        color: #7d7a89;
+        font-size: 12.5px;
+      }
+      .card code {
+        color: #b48ead;
+        font-size: 12px;
+      }
+      button {
+        background: #2c2a36;
+        color: #ece9f3;
+        border: 1px solid #3a3747;
+        border-radius: 7px;
+        padding: 8px 13px;
+        font: inherit;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #383546;
+      }
+      button.primary {
+        background: #3a4a78;
+        border-color: #4a5b8f;
+      }
+      button.primary:hover {
+        background: #45578b;
+      }
+      .stat {
+        display: flex;
+        justify-content: space-between;
+        font-variant-numeric: tabular-nums;
+      }
+      .stat + .stat {
+        margin-top: 6px;
+      }
+      .stat span:first-child {
+        color: #8f8c9b;
+      }
+      .stat span:last-child {
+        color: #4ec9b0;
+        font-family: ui-monospace, monospace;
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      footer {
+        padding: 18px 28px 40px;
+        color: #6c6979;
+        font-size: 12.5px;
+      }
+      footer a {
+        color: #7f9bea;
+      }
+      #cookie {
+        width: 74px;
+        height: 74px;
+        border-radius: 50%;
+        border: 0;
+        background: radial-gradient(circle at 35% 30%, #d9a86c, #8a5a2b);
+        cursor: pointer;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+        transition: transform 0.08s ease;
+      }
+      #cookie:active {
+        transform: scale(0.93);
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>
+        <span>▲</span> Injection
+        <span style="color: #8f8c9b; font-weight: 400">demo playground</span>
+      </h1>
+      <p>State below changes constantly — watch it appear in the panel.</p>
+    </header>
+
+    <main>
+      <div class="cards">
+        <div class="card">
+          <h2>Cookie clicker</h2>
+          <p>
+            <code>game.cookies</code> · <code>game.cps</code> ·
+            <code>game.upgrades.bakery.level</code>
+          </p>
+          <button id="cookie" aria-label="Click the cookie"></button>
+          <div class="stat" style="margin-top: 12px">
+            <span>cookies</span><span id="v-cookies">0</span>
+          </div>
+          <div class="stat"><span>cps</span><span id="v-cps">0</span></div>
+          <div class="stat"><span>bakery lvl</span><span id="v-bakery">1</span></div>
+        </div>
+
+        <div class="card">
+          <h2>Looping state</h2>
+          <p><code>loop.tick</code> writes every frame; strings and booleans too.</p>
+          <div class="stat"><span>tick</span><span id="v-tick">0</span></div>
+          <div class="stat"><span>fps</span><span id="v-fps">0</span></div>
+          <div class="stat"><span>status</span><span id="v-status">idle</span></div>
+          <div class="stat"><span>mouse x</span><span id="v-mouse">0</span></div>
+        </div>
+
+        <div class="card">
+          <h2>Deep state</h2>
+          <p>Tests the depth control: <code>deep.a.b.c.d.value</code> is 6 levels down.</p>
+          <div class="stat"><span>depth 2</span><span id="v-d2">0</span></div>
+          <div class="stat"><span>depth 4</span><span id="v-d4">0</span></div>
+          <div class="stat"><span>depth 6</span><span id="v-d6">0</span></div>
+          <div class="row" style="margin-top: 12px">
+            <button id="bump-deep">Bump deep state</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Edge cases</h2>
+          <p>Deletion, alias, and handler-named keys that must not be filtered out.</p>
+          <div class="row">
+            <button id="cycle-temp">Create / change / delete <code>tempSession</code></button>
+          </div>
+          <div class="row" style="margin-top: 8px">
+            <button id="toggle-flag">Toggle <code>onboardingDone</code></button>
+          </div>
+          <div class="row" style="margin-top: 8px">
+            <button id="replace-object">Replace <code>game</code> object</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Controls</h2>
+        <p>
+          The panel is already mounted. Re-running <code>inject()</code> should reveal it, never
+          duplicate it.
+        </p>
+        <div class="row">
+          <button class="primary" id="btn-inject">Run inject() again</button>
+          <button id="btn-destroy">Destroy</button>
+          <button id="btn-demo-load">Load from dist/ bundle</button>
+        </div>
+      </div>
+    </main>
+
+    <footer>
+      Loads the live ESM bundle from <code>dist/injection.mjs</code> so the panel you see is exactly
+      the shipped artifact. Layout inspired by
+      <a href="https://github.com/78n/SimpleSpy">SimpleSpy</a> (CC BY-NC 4.0); this project is
+      GPL-3.0.
+    </footer>
+
+    <script type="module">
+      // ---- Page state the watcher is meant to discover ----
+      window.game = {
+        cookies: 0,
+        cps: 0,
+        upgrades: { bakery: { level: 1, cost: 10 } },
+      };
+      window.loop = { tick: 0, fps: 0, status: 'idle', mouseX: 0 };
+      window.deep = { a: { b: { c: { d: { value: 0 } } } } };
+      window.tempSession = undefined;
+      window.onboardingDone = false;
+
+      const $ = (id) => document.getElementById(id);
+
+      const cookie = $('cookie');
+      cookie.addEventListener('click', () => {
+        window.game.cookies += 1;
+        window.game.upgrades.bakery.cost = Math.round(
+          10 * 1.15 ** window.game.upgrades.bakery.level,
+        );
+        if (window.game.cookies % 10 === 0) {
+          window.game.upgrades.bakery.level += 1;
+          window.game.cps = window.game.upgrades.bakery.level;
+        }
+      });
+
+      let tick = 0;
+      let frames = 0;
+      let lastFps = performance.now();
+      requestAnimationFrame(function frame() {
+        tick += 1;
+        frames += 1;
+        window.loop.tick = tick;
+        if (performance.now() - lastFps > 500) {
+          window.loop.fps = Math.round((frames * 1000) / (performance.now() - lastFps));
+          frames = 0;
+          lastFps = performance.now();
+          window.loop.status = tick % 4 === 0 ? 'busy' : 'idle';
+        }
+        requestAnimationFrame(frame);
+      });
+
+      window.addEventListener('pointermove', (event) => {
+        window.loop.mouseX = event.clientX;
+      });
+
+      $('bump-deep').addEventListener('click', () => {
+        window.deep.a.b.c.d.value += 1;
+      });
+
+      let tempState = 0;
+      $('cycle-temp').addEventListener('click', () => {
+        tempState += 1;
+        if (tempState % 3 === 1)
+          window.tempSession = 'token-' + Math.random().toString(36).slice(2, 7);
+        else if (tempState % 3 === 2) window.tempSession = 'token-refreshed-' + tempState;
+        else delete window.tempSession;
+      });
+
+      $('toggle-flag').addEventListener('click', () => {
+        window.onboardingDone = !window.onboardingDone;
+      });
+
+      $('replace-object').addEventListener('click', () => {
+        // Replaces the object wholesale: a stale reference would silently write to a ghost.
+        window.game = {
+          cookies: window.game.cookies + 100,
+          cps: window.game.cps,
+          upgrades: { bakery: { level: window.game.upgrades.bakery.level, cost: 10 } },
+        };
+      });
+
+      // ---- Live mirror of the values shown on the page ----
+      setInterval(() => {
+        $('v-cookies').textContent = window.game.cookies;
+        $('v-cps').textContent = window.game.cps;
+        $('v-bakery').textContent = window.game.upgrades.bakery.level;
+        $('v-tick').textContent = window.loop.tick;
+        $('v-fps').textContent = window.loop.fps;
+        $('v-status').textContent = window.loop.status;
+        $('v-mouse').textContent = window.loop.mouseX;
+        $('v-d2').textContent = window.deep.a.b.c.d.value;
+        $('v-d4').textContent = window.deep.a.b.c.d.value;
+        $('v-d6').textContent = window.deep.a.b.c.d.value;
+      }, 200);
+
+      // ---- Load the real bundle ----
+      let api = null;
+      async function loadBundle() {
+        if (api) return api;
+        // The ESM build is importable from file:// too; the IIFE build is only
+        // for bookmarklet/userscript use and exports nothing.
+        const mod = await import('../dist/injection.mjs');
+        api = mod;
+        return api;
+      }
+
+      window.inject = async (opts) => (await loadBundle()).inject(opts);
+      window.destroyWatcher = async () => (await loadBundle()).destroy();
+
+      $('btn-inject').addEventListener('click', () => window.inject());
+      $('btn-destroy').addEventListener('click', () => window.destroyWatcher());
+      $('btn-demo-load').addEventListener('click', () => window.inject());
+
+      await loadBundle();
+      window.inject();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,37 @@
+{
+  "name": "injection",
+  "version": "2.0.0",
+  "private": true,
+  "description": "A live window-variable watcher overlay for the browser: detects changes to page state, diffs them, and lets you edit values back.",
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "engines": {
+    "node": ">=20"
+  },
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "src",
+    "main.js"
+  ],
+  "scripts": {
+    "build": "node build.js",
+    "dev": "node build.js --watch",
+    "demo": "node scripts/serve.mjs",
+    "test": "node --test --test-timeout=20000 test/*.test.js",
+    "test:watch": "node --test --watch test/*.test.js",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "npm run lint && npm run format:check && npm test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "esbuild": "^0.25.0",
+    "eslint": "^10.16.0",
+    "jsdom": "^25.0.1",
+    "prettier": "^3.10.2"
+  }
+}

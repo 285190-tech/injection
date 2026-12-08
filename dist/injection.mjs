@@ -950,7 +950,7 @@ var VariableWatcherPanel = class {
     this.lastRenderSignature = "";
     this.message = null;
     this.now = Date.now();
-    this.prefs = readStored();
+    this.prefs = readStored(this.window);
     this._onVisibility = this._onVisibility.bind(this);
     this._tick = this._tick.bind(this);
   }
@@ -1106,6 +1106,7 @@ var VariableWatcherPanel = class {
       "aria-label": "Filter changes",
       onInput: (event) => {
         this.filter = event.target.value;
+        this.savePrefs();
         this.render(true);
       }
     });
@@ -1117,7 +1118,7 @@ var VariableWatcherPanel = class {
         "aria-label": "Scan depth",
         onChange: (event) => this.setDepth(Number(event.target.value))
       },
-      [1, 2, 3, 4, 5].map(
+      [1, 2, 3, 4, 5, 6].map(
         (depth) => el(this.document, "option", { value: depth, text: `depth ${depth}` })
       )
     );
@@ -1355,17 +1356,40 @@ var VariableWatcherPanel = class {
     this.msgEl.textContent = this.message ? this.message.text : "";
     this.msgEl.className = `msg ${this.message ? this.message.tone : ""}`;
   }
+  copyWithExecCommand(text) {
+    if (typeof this.document.execCommand !== "function") return false;
+    const activeElement = this.document.activeElement;
+    const textarea = this.document.createElement("textarea");
+    textarea.value = text;
+    textarea.setAttribute("readonly", "");
+    textarea.style.position = "fixed";
+    textarea.style.opacity = "0";
+    textarea.style.left = "-9999px";
+    this.document.body.appendChild(textarea);
+    textarea.select();
+    let copied;
+    try {
+      copied = this.document.execCommand("copy");
+    } catch {
+    } finally {
+      textarea.remove();
+      if (activeElement?.isConnected) activeElement.focus();
+    }
+    return copied === true;
+  }
   async copy(text, okMessage) {
     if (!text) return this.setMessage("nothing to copy", "err");
     try {
       if (this.window.navigator?.clipboard?.writeText) {
-        await this.window.navigator?.clipboard.writeText(text);
-      } else {
-        throw new Error("clipboard unavailable");
+        await this.window.navigator.clipboard.writeText(text);
+      } else if (!this.copyWithExecCommand(text)) {
+        this.setMessage("clipboard unavailable \u2014 browser blocked copying", "err");
+        return;
       }
       this.setMessage(okMessage, "ok");
     } catch {
-      this.setMessage("clipboard blocked \u2014 select the text manually", "err");
+      if (this.copyWithExecCommand(text)) this.setMessage(okMessage, "ok");
+      else this.setMessage("clipboard unavailable \u2014 browser blocked copying", "err");
     }
   }
   selectedJson() {

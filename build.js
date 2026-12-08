@@ -21,6 +21,14 @@ import { readFileSync } from 'node:fs';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 
+/**
+ * Output directory. Overridable so scripts/verify-dist.mjs can build into a
+ * scratch directory and byte-compare against the committed dist/.
+ *   --outdir <dir>   or   DIST_DIR=<dir>
+ */
+const outdirArg = process.argv.indexOf('--outdir');
+const OUT = (outdirArg !== -1 ? process.argv[outdirArg + 1] : process.env.DIST_DIR) || 'dist';
+
 const BANNER = `/*! injection v${pkg.version} | ${pkg.license} | https://github.com/285190-tech/injection
  * Layout inspired by SimpleSpy (CC BY-NC 4.0) — see NOTICE.md. No SimpleSpy code is included. */
 `;
@@ -39,7 +47,7 @@ const targets = {
     ...shared,
     entryPoints: ['src/boot.js'],
     format: 'iife',
-    outfile: 'dist/injection.js',
+    outfile: `${OUT}/injection.js`,
   },
   // Minified runnable IIFE for script tags.
   iifeMin: {
@@ -47,14 +55,14 @@ const targets = {
     entryPoints: ['src/boot.js'],
     format: 'iife',
     minify: true,
-    outfile: 'dist/injection.min.js',
+    outfile: `${OUT}/injection.min.js`,
   },
   // Library ESM: no side effects on import.
   esm: {
     ...shared,
     entryPoints: ['src/index.js'],
     format: 'esm',
-    outfile: 'dist/injection.mjs',
+    outfile: `${OUT}/injection.mjs`,
   },
 };
 
@@ -105,17 +113,14 @@ function loaderBookmarklet({ owner, repo }) {
 }
 
 async function writeExtras() {
-  await mkdir('dist', { recursive: true });
+  await mkdir(OUT, { recursive: true });
 
-  const runnable = await readFile('dist/injection.js', 'utf8');
-  const minified = await readFile('dist/injection.min.js', 'utf8');
+  const runnable = await readFile(`${OUT}/injection.js`, 'utf8');
+  const minified = await readFile(`${OUT}/injection.min.js`, 'utf8');
 
   // Prefer the minified build: bookmarklets have practical length limits.
   const bookmarklet = toBookmarklet(minified);
-  await writeFile('dist/bookmarklet.txt', `${bookmarklet}\n`);
-
-  // Plain-text version with the same payload, for copy/paste into DevTools.
-  await writeFile('dist/injection.snippet.js', runnable);
+  await writeFile(`${OUT}/bookmarklet.txt`, `${bookmarklet}\n`);
 
   const userscript = `// ==UserScript==
 // @name         Injection — Live Variable Watcher
@@ -129,30 +134,36 @@ async function writeExtras() {
 // ==/UserScript==
 
 ${runnable}`;
-  await writeFile('dist/injection.user.js', userscript);
+  await writeFile(`${OUT}/injection.user.js`, userscript);
 
   const loader = loaderBookmarklet({ owner: '285190-tech', repo: 'injection' });
-  await writeFile('dist/loader-bookmarklet.txt', `${loader}\n`);
+  await writeFile(`${OUT}/loader-bookmarklet.txt`, `${loader}\n`);
 
   // Metadata so tooling (and the README) can quote real sizes.
+  //
+  // Deliberately no timestamp: dist/ is committed to the repository, and a
+  // build clock would make every rebuild dirty the tree even when the bundles
+  // are byte-identical. CI verifies that a fresh build matches what is
+  // committed.
+  const withNewline = (text) => text.length + 1; // files are written with '\n'
   const sizes = {
     version: pkg.version,
-    generatedAt: new Date().toISOString(),
     'injection.js': runnable.length,
     'injection.min.js': minified.length,
-    'bookmarklet.txt': bookmarklet.length,
+    'bookmarklet.txt': withNewline(bookmarklet),
     'injection.user.js': userscript.length,
   };
-  await writeFile('dist/sizes.json', `${JSON.stringify(sizes, null, 2)}\n`);
+  await writeFile(`${OUT}/sizes.json`, `${JSON.stringify(sizes, null, 2)}\n`);
 
   const kb = (n) => `${(n / 1024).toFixed(1)} kB`;
+  const p = (name) => `${OUT}/${name}`;
   console.log(`
-  dist/injection.js          ${kb(sizes['injection.js'])}   (runnable IIFE)
-  dist/injection.min.js      ${kb(sizes['injection.min.js'])}   (runnable, minified)
-  dist/injection.mjs         ${kb((await readFile('dist/injection.mjs', 'utf8')).length)}   (library ESM)
-  dist/bookmarklet.txt       ${kb(sizes['bookmarklet.txt'])}   (single-line javascript:, self-contained)
-  dist/injection.user.js     ${kb(sizes['injection.user.js'])}   (userscript)
-  dist/loader-bookmarklet.txt              (tiny loader, needs a published release)
+  ${p('injection.js')}          ${kb(sizes['injection.js'])}   (runnable IIFE)
+  ${p('injection.min.js')}      ${kb(sizes['injection.min.js'])}   (runnable, minified)
+  ${p('injection.mjs')}         ${kb((await readFile(`${OUT}/injection.mjs`, 'utf8')).length)}   (library ESM)
+  ${p('bookmarklet.txt')}       ${kb(sizes['bookmarklet.txt'])}   (single-line javascript:, self-contained)
+  ${p('injection.user.js')}     ${kb(sizes['injection.user.js'])}   (userscript)
+  ${p('loader-bookmarklet.txt')}              (tiny loader, needs a published release)
 
   Paste dist/bookmarklet.txt into a bookmark URL. That is the whole install.
 `);

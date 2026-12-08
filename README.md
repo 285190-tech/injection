@@ -29,12 +29,15 @@ licences differ).
 
 ## Install (bookmarklet)
 
-```bash
-npm install
-npm run build
+The built bookmarklet is committed, so **no build step is needed**. Copy the
+entire contents of [`dist/bookmarklet.txt`](dist/bookmarklet.txt) — the raw file
+is also linkable directly:
+
+```
+https://raw.githubusercontent.com/285190-tech/injection/main/dist/bookmarklet.txt
 ```
 
-Then copy the **entire** contents of `dist/bookmarklet.txt`:
+Then:
 
 1. Create a bookmark (any page, e.g. the bookmark manager).
 2. Set its **name** to `Injection`.
@@ -45,14 +48,21 @@ Then copy the **entire** contents of `dist/bookmarklet.txt`:
 **fully self-contained**: no network request, no install, works offline, and
 nothing is left behind after you close it.
 
+To rebuild it after changing `src/`:
+
+```bash
+npm install
+npm run build
+npm run verify:dist   # confirms the committed artifact matches a fresh build
+```
+
 ### Loader bookmarklet (optional)
 
-`dist/loader-bookmarklet.txt` is a ~400-byte bookmarklet that fetches the latest
-published build instead of carrying it inline. It needs a published release (see
-[Releasing](#releasing)) and a network connection, so it is a convenience, not the
-default.
+`dist/loader-bookmarklet.txt` is a ~340-byte bookmarklet that fetches the latest
+released build instead of carrying it inline. It needs a published release and a
+network connection, so it is a convenience, not the default.
 
-### Running the marker straight from the repo
+### Running it straight from the repo
 
 If you would rather not build locally, the library build can be fetched and run at
 runtime. This is a **development** path: it depends on GitHub being reachable and
@@ -71,9 +81,9 @@ mod.inject();
 
 | Artifact | Use |
 | --- | --- |
-| `dist/bookmarklet.txt` | The bookmarklet. **This is the main deliverable.** |
+| `dist/bookmarklet.txt` | The bookmarklet. **This is the main deliverable.** Committed. |
 | `dist/injection.min.js` | Runnable IIFE, smallest script-tag option. Mounts on load, sets `window.injection`. |
-| `dist/injection.js` | Same, unminified, for reading and debugging. |
+| `dist/injection.js` | Same, unminified, for reading and debugging (or pasting into DevTools). |
 | `dist/injection.mjs` | Library ESM. Importing it never mounts anything. |
 | `dist/injection.user.js` | Userscript with a metadata header (Tampermonkey/Violentmonkey). |
 
@@ -135,10 +145,11 @@ rather than adding a second one, and never starts a second scan timer.
 ## Development
 
 ```bash
-npm run build     # all artifacts into dist/
-npm run demo      # playground at http://localhost:4173/demo/
-npm test          # 60 tests: scanner logic, panel DOM, bookmarklet artifact
-npm run check     # lint + format + tests
+npm run build        # all artifacts into dist/
+npm run verify:dist  # fail if the committed dist/ is stale or malformed
+npm run demo         # playground at http://localhost:4173/demo/
+npm test             # 62 tests: scanner logic, panel DOM, bookmarklet artifact
+npm run check        # lint + format + tests + verify:dist
 node scripts/smoke.mjs   # drives the real built artifacts
 ```
 
@@ -154,6 +165,7 @@ Source layout:
 | `test/bookmarklet.test.js` | Clicks the actual encoded artifact in jsdom. |
 | `scripts/serve.mjs` | Zero-dependency static server for the demo. |
 | `scripts/smoke.mjs` | Loads the real bundles and the bookmarklet end to end. |
+| `scripts/verify-dist.mjs` | Byte-compares committed `dist/` against a fresh build. |
 
 The split between `index.js` and `boot.js` is deliberate: importing the library
 must never open a panel, while a bookmarklet must always open one. Making that a
@@ -165,17 +177,26 @@ superseded by `src/` and is **not** part of the build.
 
 ## Releasing
 
-`dist/` is gitignored, so builds are published as release assets:
+`dist/` is committed, and it is also attached to tagged releases for the loader
+bookmarklet and anyone who prefers a versioned download:
 
 ```bash
 git tag v2.0.0
 git push origin v2.0.0
 ```
 
-`.github/workflows/release.yml` then lints, tests, builds, verifies that the
-bookmarklet mounts, and attaches the artifacts to the release. The stable URL
+`.github/workflows/release.yml` then lints, tests, builds, verifies the committed
+`dist/` is not stale, checks that the bookmarklet mounts, and attaches the
+artifacts. The stable URL
 `https://github.com/285190-tech/injection/releases/latest/download/injection.min.js`
 is what the loader bookmarklet uses.
+
+### Why `dist/` is committed
+
+The bookmarklet *is* the deliverable — a repo you have to build before you can use
+it is a repo that gets abandoned. CI (`npm run verify:dist`) rebuilds into a
+scratch directory and fails if the committed artifact differs by a single byte, so
+the checked-in build cannot drift from `src/`.
 
 ## Licence
 

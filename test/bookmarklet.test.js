@@ -13,6 +13,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { JSDOM } from 'jsdom';
 
 const ARTIFACT = new URL('../dist/bookmarklet.txt', import.meta.url);
@@ -178,4 +179,28 @@ test('the IIFE bundle mounts and exposes the same API', { skip }, () => {
 
   dom.window.injection.destroy();
   dom.window.close();
+});
+
+// ---------------------------------------------------------------- dist hygiene
+// dist/ is committed, because the bookmarklet is what users copy. These tests
+// keep the committed artifact honest and well-formed.
+
+test('the committed dist/ matches a fresh build', { skip }, () => {
+  const root = new URL('..', import.meta.url).pathname;
+  // Exits non-zero (and prints what differs) when dist/ is stale. Built into a
+  // scratch directory, so this passes whether or not dist/ is committed yet.
+  const result = execFileSync('node', ['scripts/verify-dist.mjs'], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+  assert.match(result, /matches a fresh build/);
+});
+
+test('sizes.json describes the files that are actually committed', { skip }, () => {
+  const sizes = JSON.parse(readFileSync(new URL('../dist/sizes.json', import.meta.url), 'utf8'));
+  for (const [key, value] of Object.entries(sizes)) {
+    if (key === 'version' || typeof value !== 'number') continue;
+    const actual = readFileSync(new URL(`../dist/${key}`, import.meta.url), 'utf8').length;
+    assert.equal(actual, value, `${key}: sizes.json says ${value}, file is ${actual}`);
+  }
 });
